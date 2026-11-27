@@ -18,6 +18,8 @@ import {
   encodeRawMessage,
   getRawMessage,
   runInTransaction,
+  storeLabel,
+  setChatLabel,
 } from "../db.ts";
 import { parseMessageForDb } from "./parse.ts";
 import { getCachedMessage, rememberMessage } from "./msgcache.ts";
@@ -202,6 +204,29 @@ export async function startWhatsAppConnection(logger: Logger): Promise<WhatsAppS
 
     if (events["contacts.upsert"]) {
       for (const c of events["contacts.upsert"]) saveContact(c);
+    }
+
+    // WhatsApp's chat Lists arrive as labels (app-state sync): a list's name, and which chats are in it.
+    // A list created before this server version only shows up once it changes (rename it, or remove and
+    // re-add a chat); its chat additions from then on are recorded as they happen.
+    if (events["labels.edit"]) {
+      const label = events["labels.edit"];
+      storeLabel({
+        id: label.id,
+        name: label.name,
+        color: label.color,
+        predefinedId: label.predefinedId,
+        deleted: label.deleted,
+      });
+    }
+
+    if (events["labels.association"]) {
+      const { association, type } = events["labels.association"];
+      // A chat in a list; a label on a single message (Business) carries a messageId and is skipped.
+      // (Baileys doesn't export LabelAssociationType from its root, so this narrows by shape.)
+      if (!("messageId" in association)) {
+        setChatLabel(association.chatId, association.labelId, type === "add");
+      }
     }
   });
 

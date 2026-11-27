@@ -1,10 +1,11 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { getSock } from "../../whatsapp/connection.ts";
-import { getMessageById } from "../../db.ts";
+import { getMessageById, setChatLabel } from "../../db.ts";
 import {
   pinChat,
   muteChat,
+  removeChatFromList,
   starMessage,
   setBlockStatus,
   checkOnWhatsApp,
@@ -46,6 +47,21 @@ export function registerChatTools(server: McpServer): void {
       assertMutationsAllowed("pin_chat");
       await pinChat(getSock(), chat_jid, pinned);
       return textResult(`${pinned ? "Pinned" : "Unpinned"} ${chat_jid}`);
+    }),
+  );
+
+  server.tool(
+    "remove_from_list",
+    {
+      chat_jid: z.string().describe("The chat, as stored in chat_labels"),
+      list_id: z.string().describe("The list's id (labels.id)"),
+    },
+    { ...UPDATE_REMOTE, title: "Remove chat from a list" },
+    safeHandler(async ({ chat_jid, list_id }: any) => {
+      assertMutationsAllowed("remove_from_list");
+      await removeChatFromList(getSock(), chat_jid, list_id);
+      setChatLabel(chat_jid, list_id, false);
+      return textResult(`Removed ${chat_jid} from list ${list_id}`);
     }),
   );
 

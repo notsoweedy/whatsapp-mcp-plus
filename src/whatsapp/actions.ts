@@ -373,6 +373,12 @@ export async function pinChat(sock: WASocket | null, jid: string, pin: boolean) 
   await waCall("pin_chat", () => sock.chatModify({ pin }, jidNormalizedUser(jid)), QUERY_TIMEOUT);
 }
 
+/** Take a chat out of one of the user's chat Lists (a label, to WhatsApp). */
+export async function removeChatFromList(sock: WASocket | null, jid: string, listId: string) {
+  assertSock(sock);
+  await waCall("remove_from_list", () => sock.removeChatLabel(jid, listId), QUERY_TIMEOUT);
+}
+
 export async function muteChat(sock: WASocket | null, jid: string, durationMs: number | null) {
   assertSock(sock);
   await waCall("mute_chat", () => sock.chatModify({ mute: durationMs }, jidNormalizedUser(jid)), QUERY_TIMEOUT);

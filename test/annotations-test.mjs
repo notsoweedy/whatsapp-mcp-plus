@@ -69,6 +69,7 @@ const EXPECTED = {
   group_set_description: [false, false, true, true],
   send_presence:         [false, false, true, true],
   pin_chat:              [false, false, true, true],
+  remove_from_list:      [false, false, true, true],
   mute_chat:             [false, false, true, true],
   star_message:          [false, false, true, true],
   set_profile_status:    [false, false, true, true],

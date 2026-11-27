@@ -49,6 +49,8 @@ export const TOOL_SCOPES: Record<string, string> = {
   send_poll: "send",
   send_contact: "send",
   send_presence: "send",
+  // a chat-list change, not a message, but clients that send (like Ozzy, after a reply goes out) need it
+  remove_from_list: "send",
   // groups (membership / metadata changes)
   create_group: "groups",
   group_update_participants: "groups",

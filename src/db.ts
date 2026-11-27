@@ -10,6 +10,7 @@ import { config, ensureDirs } from "./config.ts";
  *  - sent_log         : rate-limiting / anti-ban accounting
  *  - allowlist        : explicit send permissions
  *  - settings         : persisted runtime settings (e.g. current mode override)
+ *  - labels, chat_labels : WhatsApp's chat Lists (and Business labels) and the chats in each
  *  - richer message columns (message_type, media_type) for key reconstruction
  *  - analytics queries used by the "WhatsApp Wrapped" feature
  *
@@ -122,6 +123,27 @@ export function initializeDatabase(): DatabaseSync {
     CREATE TABLE IF NOT EXISTS settings (
       key TEXT PRIMARY KEY,
       value TEXT
+    );
+  `);
+
+  // WhatsApp's chat Lists ("Favourites", or your own like "Work") reach linked devices as labels, through
+  // app-state sync. Kept so a client can see which chats the user put in which list.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS labels (
+      id TEXT PRIMARY KEY,
+      name TEXT,
+      color INTEGER,
+      predefined_id TEXT,
+      deleted INTEGER NOT NULL DEFAULT 0,
+      updated_at TEXT NOT NULL
+    );
+  `);
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS chat_labels (
+      chat_jid TEXT NOT NULL,
+      label_id TEXT NOT NULL,
+      added_at TEXT NOT NULL,
+      PRIMARY KEY (chat_jid, label_id)
     );
   `);
 
@@ -755,6 +777,58 @@ export function setSetting(key: string, value: string): void {
     INSERT INTO settings (key, value) VALUES (?, ?)
     ON CONFLICT(key) DO UPDATE SET value = excluded.value
   `).run(key, value);
+}
+
+/* ------------------------------------------------- chat lists (labels) */
+
+/** A list (label) was created, renamed, recoloured or deleted. A deleted list loses its chats. */
+export function storeLabel(label: {
+  id: string;
+  name?: string | null;
+  color?: number | null;
+  predefinedId?: string | number | null;
+  deleted?: boolean | null;
+}): void {
+  const db = getDb();
+  try {
+    db.prepare(`
+      INSERT INTO labels (id, name, color, predefined_id, deleted, updated_at)
+      VALUES (@id, @name, @color, @predefined_id, @deleted, @updated_at)
+      ON CONFLICT(id) DO UPDATE SET
+        name = COALESCE(excluded.name, name),
+        color = COALESCE(excluded.color, color),
+        predefined_id = COALESCE(excluded.predefined_id, predefined_id),
+        deleted = excluded.deleted,
+        updated_at = excluded.updated_at
+    `).run({
+      id: label.id,
+      name: label.name ?? null,
+      color: label.color ?? null,
+      predefined_id: label.predefinedId == null ? null : String(label.predefinedId),
+      deleted: label.deleted ? 1 : 0,
+      updated_at: new Date().toISOString(),
+    });
+    if (label.deleted) db.prepare(`DELETE FROM chat_labels WHERE label_id = ?`).run(label.id);
+  } catch (e) {
+    console.error("storeLabel error", e);
+  }
+}
+
+/** A chat was added to (labeled = true) or removed from a list. */
+export function setChatLabel(chatJid: string, labelId: string, labeled: boolean): void {
+  const db = getDb();
+  try {
+    if (labeled) {
+      db.prepare(`
+        INSERT INTO chat_labels (chat_jid, label_id, added_at) VALUES (?, ?, ?)
+        ON CONFLICT (chat_jid, label_id) DO NOTHING
+      `).run(chatJid, labelId, new Date().toISOString());
+    } else {
+      db.prepare(`DELETE FROM chat_labels WHERE chat_jid = ? AND label_id = ?`).run(chatJid, labelId);
+    }
+  } catch (e) {
+    console.error("setChatLabel error", e);
+  }
 }
 
 /* --------------------------------------------------------------- analytics */
