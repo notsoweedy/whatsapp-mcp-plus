@@ -1,6 +1,5 @@
 import {
   makeWASocket,
-  useMultiFileAuthState,
   fetchLatestBaileysVersion,
   makeCacheableSignalKeyStore,
   DisconnectReason,
@@ -10,6 +9,7 @@ import qrcode from "qrcode-terminal";
 import type { Logger } from "pino";
 
 import { config } from "../config.ts";
+import { useCaseSafeAuthState } from "./auth-state.ts";
 import {
   initializeDatabase,
   storeMessage,
@@ -67,7 +67,8 @@ function saveContact(c: {
 export async function startWhatsAppConnection(logger: Logger): Promise<WhatsAppSocket> {
   initializeDatabase();
 
-  const { state, saveCreds } = await useMultiFileAuthState(config.authDir);
+  // Not Baileys' useMultiFileAuthState: its key file names clash on macOS's case-insensitive disk.
+  const { state, saveCreds } = await useCaseSafeAuthState(config.authDir);
   const { version, isLatest } = await fetchLatestBaileysVersion();
   logger.info(`Using WA v${version.join(".")}, isLatest: ${isLatest}`);
 
