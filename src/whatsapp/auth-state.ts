@@ -42,8 +42,15 @@ function fixFileName(file: string): string {
   return file.replace(/\//g, "__").replace(/:/g, "-");
 }
 
+/** Told when Baileys needs an app-state key the store doesn't have, and when app-state keys are stored. */
+export interface AppStateKeyWatch {
+  missing?: (id: string) => void;
+  stored?: (ids: string[]) => void;
+}
+
 export async function useCaseSafeAuthState(
   folder: string,
+  watch: AppStateKeyWatch = {},
 ): Promise<{ state: AuthenticationState; saveCreds: () => Promise<void> }> {
   const full = (file: string) => path.join(folder, fixFileName(file));
   const writeData = (data: unknown, file: string) =>
@@ -75,8 +82,9 @@ export async function useCaseSafeAuthState(
             const safe = caseSafeId(id);
             let value = await readData(`${type}-${safe}.json`);
             if (value == null && safe !== id) value = await readData(`${type}-${id}.json`);  // written before the fix
-            if (type === "app-state-sync-key" && value) {
-              value = proto.Message.AppStateSyncKeyData.fromObject(value);
+            if (type === "app-state-sync-key") {
+              if (value) value = proto.Message.AppStateSyncKeyData.fromObject(value);
+              else watch.missing?.(id);
             }
             data[id] = value;
           }));
@@ -96,6 +104,8 @@ export async function useCaseSafeAuthState(
             }
           }
           await Promise.all(tasks);
+          const keys = Object.keys(all["app-state-sync-key"] ?? {}).filter((id) => all["app-state-sync-key"][id]);
+          if (keys.length) watch.stored?.(keys);
         },
       },
     },

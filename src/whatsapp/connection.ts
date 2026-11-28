@@ -10,6 +10,7 @@ import type { Logger } from "pino";
 
 import { config } from "../config.ts";
 import { useCaseSafeAuthState } from "./auth-state.ts";
+import { keyMissing, keysArrived, useSocket } from "./app-state-keys.ts";
 import {
   initializeDatabase,
   storeMessage,
@@ -68,7 +69,11 @@ export async function startWhatsAppConnection(logger: Logger): Promise<WhatsAppS
   initializeDatabase();
 
   // Not Baileys' useMultiFileAuthState: its key file names clash on macOS's case-insensitive disk.
-  const { state, saveCreds } = await useCaseSafeAuthState(config.authDir);
+  // ...and it asks the phone again for any chat-settings key it missed (app-state-keys.ts).
+  const { state, saveCreds } = await useCaseSafeAuthState(config.authDir, {
+    missing: keyMissing,
+    stored: (ids) => { void keysArrived(ids); },
+  });
   const { version, isLatest } = await fetchLatestBaileysVersion();
   logger.info(`Using WA v${version.join(".")}, isLatest: ${isLatest}`);
 
@@ -97,6 +102,7 @@ export async function startWhatsAppConnection(logger: Logger): Promise<WhatsAppS
     },
   });
   currentSock = sock;
+  useSocket(sock, logger);
 
   sock.ev.process(async (events) => {
     if (events["connection.update"]) {
