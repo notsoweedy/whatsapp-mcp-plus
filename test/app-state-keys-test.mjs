@@ -3,7 +3,7 @@ import assert from "node:assert";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { askPhone, keyMissing, keysArrived, useSocket } from "../dist/whatsapp/app-state-keys.js";
+import { askPhone, keyMissing, keysArrived, syncAfterConnect, useSocket } from "../dist/whatsapp/app-state-keys.js";
 import { useCaseSafeAuthState } from "../dist/whatsapp/auth-state.js";
 
 let pass = 0;
@@ -52,6 +52,10 @@ check("a key nobody asked for doesn't trigger a sync", (await keysArrived(["OTHE
 check("a key we asked for does", (await keysArrived(["AAAAAEVp"])) === true);
 await new Promise((r) => setTimeout(r, 1_200));
 check("chat settings are synced again", resynced.length === 1 && resynced[0].initial === false);
+
+syncAfterConnect();
+await new Promise((r) => setTimeout(r, 5_300));
+check("and on every connect, so a change missed earlier is found", resynced.length === 2);
 
 console.log(`\napp-state-keys: ${pass} checks passed`);
 process.exit(0);

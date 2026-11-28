@@ -14,6 +14,7 @@ import type { Logger } from "pino";
  */
 
 const BATCH_MS = 2_000;           // missing keys found close together go in one request
+const SYNC_AFTER_CONNECT_MS = 5_000; // let the connection settle (offline messages, key shares) first
 const ASK_AGAIN_MS = 10 * 60_000; // a key the phone hasn't sent yet is asked for again after this
 
 let sock: WASocket | null = null;
@@ -25,6 +26,16 @@ let askTimer: ReturnType<typeof setTimeout> | null = null;
 export function useSocket(current: WASocket, logger: Logger): void {
   sock = current;
   log = logger;
+}
+
+/** Each time the connection opens: read chat settings again, so a change that couldn't be decoded earlier
+ * (its key was missing) is found now: the missing key is asked for, and synced once it arrives. Without this,
+ * nothing happens until the next settings change. */
+export function syncAfterConnect(): void {
+  setTimeout(() => {
+    sock?.resyncAppState(ALL_WA_PATCH_NAMES, false).catch((e: unknown) =>
+      log?.warn({ err: e }, "syncing chat settings after connecting failed"));
+  }, SYNC_AFTER_CONNECT_MS);
 }
 
 /** The key store was asked for an app-state key it doesn't have. */

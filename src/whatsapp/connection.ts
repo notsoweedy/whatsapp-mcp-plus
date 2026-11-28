@@ -10,7 +10,7 @@ import type { Logger } from "pino";
 
 import { config } from "../config.ts";
 import { useCaseSafeAuthState } from "./auth-state.ts";
-import { keyMissing, keysArrived, useSocket } from "./app-state-keys.ts";
+import { keyMissing, keysArrived, syncAfterConnect, useSocket } from "./app-state-keys.ts";
 import {
   initializeDatabase,
   storeMessage,
@@ -138,6 +138,7 @@ export async function startWhatsAppConnection(logger: Logger): Promise<WhatsAppS
       } else if (connection === "open") {
         connState = "open";
         logger.info(`Connected as ${sock.user?.name ?? sock.user?.id}`);
+        syncAfterConnect();
       }
     }
 
