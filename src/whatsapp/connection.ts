@@ -1,6 +1,7 @@
 import {
   makeWASocket,
   fetchLatestBaileysVersion,
+  fetchLatestWaWebVersion,
   makeCacheableSignalKeyStore,
   DisconnectReason,
   type WASocket,
@@ -74,7 +75,10 @@ export async function startWhatsAppConnection(logger: Logger): Promise<WhatsAppS
     missing: keyMissing,
     stored: (ids) => { void keysArrived(ids); },
   });
-  const { version, isLatest } = await fetchLatestBaileysVersion();
+  // The live WhatsApp Web version, read from web.whatsapp.com: WhatsApp refuses logins from a version it has
+  // retired (Connection Failure, 405), and the list Baileys publishes falls behind. Its list is the fallback.
+  let { version, isLatest } = await fetchLatestWaWebVersion({});
+  if (!isLatest) ({ version, isLatest } = await fetchLatestBaileysVersion());
   logger.info(`Using WA v${version.join(".")}, isLatest: ${isLatest}`);
 
   const sock = makeWASocket({
@@ -124,7 +128,7 @@ export async function startWhatsAppConnection(logger: Logger): Promise<WhatsAppS
         connState = "connecting";
       } else if (connection === "close") {
         const statusCode = (lastDisconnect?.error as any)?.output?.statusCode;
-        logger.warn(`Connection closed: ${DisconnectReason[statusCode] || "unknown"}`);
+        logger.warn({ statusCode, data: (lastDisconnect?.error as any)?.data }, `Connection closed: ${DisconnectReason[statusCode] || "unknown"}`);
         if (statusCode !== DisconnectReason.loggedOut) {
           connState = "connecting";
           setTimeout(() => {
