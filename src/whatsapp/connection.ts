@@ -34,6 +34,7 @@ export type WhatsAppSocket = WASocket;
  * Holds the live socket so MCP tools (which are invoked independently of the
  * connection lifecycle) can reach it. Set on every (re)connect.
  */
+const OFFLINE_BATCH_MS = 3_000; // how often the next batch of offline messages is asked for
 const OFFLINE_WAIT_MS = 30_000; // how long to wait for the offline messages to finish before releasing events
 let currentSock: WhatsAppSocket | null = null;
 export function getSock(): WhatsAppSocket | null {
@@ -150,6 +151,14 @@ export async function startWhatsAppConnection(logger: Logger): Promise<WhatsAppS
         // queued while we were offline are all delivered. When one of those can't be decrypted and the
         // sending device never answers the retry, that never comes: nothing reaches the store, however long
         // the connection stays up. Release them ourselves after a while.
+        // WhatsApp sends the messages queued while we were offline in batches, each only when asked for;
+        // Baileys asks once (on "offline preview"), so a backlog bigger than one batch never finishes.
+        // Keep asking until it says the backlog is done.
+        const askForMore = setInterval(() => {
+          if (offlineDone || currentSock !== sock) return clearInterval(askForMore);
+          sock.sendNode({ tag: "ib", attrs: {}, content: [{ tag: "offline_batch", attrs: { count: "100" } }] })
+            .catch((e: unknown) => logger.warn({ err: e }, "asking for the next offline batch failed"));
+        }, OFFLINE_BATCH_MS);
         setTimeout(() => {
           if (offlineDone || currentSock !== sock) return;
           logger.warn("Offline messages never finished arriving; releasing held-back events");
