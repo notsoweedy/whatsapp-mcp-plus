@@ -34,6 +34,7 @@ export type WhatsAppSocket = WASocket;
  * Holds the live socket so MCP tools (which are invoked independently of the
  * connection lifecycle) can reach it. Set on every (re)connect.
  */
+const OFFLINE_WAIT_MS = 30_000; // how long to wait for the offline messages to finish before releasing events
 let currentSock: WhatsAppSocket | null = null;
 export function getSock(): WhatsAppSocket | null {
   return currentSock;
@@ -108,9 +109,11 @@ export async function startWhatsAppConnection(logger: Logger): Promise<WhatsAppS
   currentSock = sock;
   useSocket(sock, logger);
 
+  let offlineDone = false;
   sock.ev.process(async (events) => {
     if (events["connection.update"]) {
-      const { connection, lastDisconnect, qr } = events["connection.update"];
+      const { connection, lastDisconnect, qr, receivedPendingNotifications } = events["connection.update"];
+      if (receivedPendingNotifications) offlineDone = true;
 
       if (qr) {
         // Print a scannable QR directly in the terminal — no browser, no
@@ -143,6 +146,15 @@ export async function startWhatsAppConnection(logger: Logger): Promise<WhatsAppS
         connState = "open";
         logger.info(`Connected as ${sock.user?.name ?? sock.user?.id}`);
         syncAfterConnect();
+        // Baileys holds back every incoming event (new messages included) until WhatsApp says the messages
+        // queued while we were offline are all delivered. When one of those can't be decrypted and the
+        // sending device never answers the retry, that never comes: nothing reaches the store, however long
+        // the connection stays up. Release them ourselves after a while.
+        setTimeout(() => {
+          if (offlineDone || currentSock !== sock) return;
+          logger.warn("Offline messages never finished arriving; releasing held-back events");
+          sock.ev.flush();
+        }, OFFLINE_WAIT_MS);
       }
     }
 
