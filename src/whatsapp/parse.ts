@@ -3,12 +3,13 @@ import {
   type WAMessageKey,
   isJidGroup,
   jidNormalizedUser,
+  normalizeMessageContent,
 } from "baileys";
 import type { Message as DbMessage } from "../db.ts";
 
 /** Detected media kind for a message, or null for plain text. */
 export function detectMediaType(msg: WAMessage): string | null {
-  const m = msg.message;
+  const m = normalizeMessageContent(msg.message);
   if (!m) return null;
   if (m.imageMessage) return "image";
   if (m.videoMessage) return "video";
@@ -22,7 +23,10 @@ export function detectMediaType(msg: WAMessage): string | null {
 export function parseMessageForDb(msg: WAMessage): DbMessage | null {
   if (!msg.message || !msg.key || !msg.key.remoteJid) return null;
 
-  const m = msg.message;
+  // A PDF sent with a caption arrives as documentWithCaptionMessage, and anything in a chat with disappearing
+  // messages as ephemeralMessage (view-once and edits wrap too): read the content inside, or it isn't stored.
+  const m = normalizeMessageContent(msg.message);
+  if (!m) return null;
   let content: string | null = null;
   let messageType = "unknown";
 

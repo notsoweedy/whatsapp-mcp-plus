@@ -32,4 +32,18 @@ let threw = false;
 try { normalizeRecipient("   "); } catch { threw = true; }
 check("normalizeRecipient rejects empty/no-digits", threw === true);
 
+// --- wrapped messages are stored with their content ---------------------------
+const { parseMessageForDb } = await import("../dist/whatsapp/parse.js");
+const key = { id: "M1", remoteJid: "120363999@g.us", fromMe: true };
+const pdf = parseMessageForDb({ key, messageTimestamp: 1, message: { documentWithCaptionMessage: { message: {
+  documentMessage: { caption: "split with Sam", fileName: "bill.pdf", mimetype: "application/pdf" } } } } });
+check("a PDF sent with a caption is stored as a document", pdf?.message_type === "document"
+  && pdf.content === "[Document] split with Sam" && pdf.media_type === "document");
+const photo = parseMessageForDb({ key, messageTimestamp: 1, message: { ephemeralMessage: { message: {
+  imageMessage: { caption: "dinner bill", mimetype: "image/jpeg" } } } } });
+check("a photo in a disappearing-messages chat is stored", photo?.message_type === "image"
+  && photo.content === "[Image] dinner bill");
+check("plain text is unchanged", parseMessageForDb({ key, messageTimestamp: 1, message: { conversation: "hi" } })
+  ?.content === "hi");
+
 console.log(`\n${pass} checks passed.`);
