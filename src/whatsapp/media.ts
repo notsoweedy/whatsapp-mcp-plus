@@ -1,4 +1,4 @@
-import { downloadMediaMessage, type WASocket } from "baileys";
+import { downloadMediaMessage, normalizeMessageContent, type WASocket } from "baileys";
 import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
@@ -7,6 +7,7 @@ import { logger } from "../logger.ts";
 import { getCachedMessage } from "./msgcache.ts";
 import { getRawMessage } from "../db.ts";
 import { detectMediaType } from "./parse.ts";
+import { mediaExtension } from "./filetype.ts";
 import { waCall } from "./guard.ts";
 import { sanitizeFilename } from "../security.ts";
 
@@ -67,11 +68,11 @@ export async function downloadMessageMedia(
 
   // Anti-DoS: reject oversized media. Fail fast on the sender-declared length
   // before spending bandwidth, then hard-check the actual bytes.
-  const mm: any = msg.message ?? {};
-  const declared = Number(
-    (mm.imageMessage ?? mm.videoMessage ?? mm.audioMessage ?? mm.documentMessage ?? mm.stickerMessage)
-      ?.fileLength ?? 0,
-  );
+  // A PDF sent with a caption (and any message in a disappearing-messages chat) is wrapped: unwrap it to see
+  // its size, type and file name.
+  const mm: any = normalizeMessageContent(msg.message) ?? {};
+  const media = mm.imageMessage ?? mm.videoMessage ?? mm.audioMessage ?? mm.documentMessage ?? mm.stickerMessage;
+  const declared = Number(media?.fileLength ?? 0);
   const capMb = Math.round(config.maxMediaBytes / (1024 * 1024));
   if (declared && declared > config.maxMediaBytes) {
     throw new Error(`Media is ~${Math.round(declared / 1048576)}MB, over the ${capMb}MB limit (WAMCP_MAX_MEDIA_MB).`);
@@ -101,12 +102,11 @@ export async function downloadMessageMedia(
 
   const mediaDir = path.join(config.dataDir, "media");
   if (!fs.existsSync(mediaDir)) fs.mkdirSync(mediaDir, { recursive: true });
-  const extByType: Record<string, string> = {
-    image: ".jpg", video: ".mp4", audio: ".ogg", document: ".bin", sticker: ".webp", file: ".bin",
-  };
+  // Saved with the extension of what it really is (a PDF as .pdf), so whatever reads it next can open it.
+  const ext = mediaExtension(mediaType, media?.mimetype, media?.fileName, buffer.subarray(0, 8));
   // Message ids come from WhatsApp/senders; sanitize before using in a path so
   // a crafted id cannot traverse out of the media directory.
-  const outPath = path.join(mediaDir, `${sanitizeFilename(messageId)}${extByType[mediaType] ?? ".bin"}`);
+  const outPath = path.join(mediaDir, `${sanitizeFilename(messageId)}${ext}`);
   fs.writeFileSync(outPath, buffer);
   if (key) cacheSticker(key, buffer);
   return { path: outPath, mediaType };
