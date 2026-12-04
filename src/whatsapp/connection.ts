@@ -104,6 +104,10 @@ export async function startWhatsAppConnection(logger: Logger): Promise<WhatsAppS
     getMessage: async (key) => {
       if (!key.id) return undefined;
       const msg = getCachedMessage(key.id) ?? getRawMessage(key.id);
+      // Logged so a message stuck on "Waiting for this message" on the phone can be traced: did the phone ask
+      // again, and could we resend it?
+      if (msg?.message) logger.info({ id: key.id, to: key.remoteJid }, "a device asked again for a message: resending");
+      else logger.warn({ id: key.id, to: key.remoteJid }, "a device asked again for a message we don't have");
       return msg?.message ?? undefined;
     },
   });
