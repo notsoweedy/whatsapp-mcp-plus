@@ -48,12 +48,12 @@ check("plain text is unchanged", parseMessageForDb({ key, messageTimestamp: 1, m
 
 // --- the extension a downloaded attachment is saved with ----------------------
 const { mediaExtension } = await import("../dist/whatsapp/filetype.js");
-const pdf = new TextEncoder().encode("%PDF-1.7");
+const pdfBytes = new TextEncoder().encode("%PDF-1.7");
 check("a PDF is saved as .pdf", mediaExtension("document", "application/pdf", "loan.pdf") === ".pdf");
 check("the type WhatsApp gives wins", mediaExtension("document", "application/pdf; x=1", "statement") === ".pdf");
 check("else the file name's extension", mediaExtension("document", "application/octet-stream", "Q.XLSX") === ".xlsx");
-check("an odd name extension isn't used", mediaExtension("document", "", "run.command", pdf) === ".pdf");
-check("else the first bytes", mediaExtension("document", null, null, pdf) === ".pdf");
+check("an odd name extension isn't used", mediaExtension("document", "", "run.command", pdfBytes) === ".pdf");
+check("else the first bytes", mediaExtension("document", null, null, pdfBytes) === ".pdf");
 check("unknown stays .bin", mediaExtension("document", "", "x", new Uint8Array([1, 2, 3, 4])) === ".bin");
 check("a PNG photo keeps .png", mediaExtension("image", "image/png") === ".png");
 check("a photo defaults to .jpg", mediaExtension("image", "") === ".jpg");
