@@ -3,7 +3,11 @@
 //
 // 1. A message Baileys can't place (e.g. from a business "@bot" address: "Unknown message type") threw before it
 //    was acknowledged, so WhatsApp sent it again on every reconnect. It's now logged and acknowledged.
-// 2. While offline messages arrive they're processed one by one; one that threw ended the loop with
+// 2. A message that failed to decrypt got a retry request (asking the sender to send it again) but was never
+//    acknowledged, so WhatsApp kept it queued and replayed every one on each reconnect. Thousands piled up; replaying
+//    them took so long the connection timed out, and the next connection replayed them again. They're acknowledged
+//    now, after the retry request (a resent copy arrives as a new message).
+// 3. While offline messages arrive they're processed one by one; one that threw ended the loop with
 //    `isProcessing` still true, so every message after it (the owner's replies too) waited until the next
 //    reconnect, which hit the same message again. Each one now fails on its own and the loop goes on.
 //
@@ -33,6 +37,21 @@ const edits = [
             return;
         }
         const { fullMessage: msg, category, author, decrypt } = decoded;`,
+  },
+  {
+    name: "acknowledge messages that failed to decrypt",
+    from: `                            else {
+                                logger.debug({ node }, 'connection closed, ignoring retry req');
+                            }
+                        });
+                    }`,
+    to: `                            else {
+                                logger.debug({ node }, 'connection closed, ignoring retry req');
+                            }
+                        });
+                        ${MARK}
+                        await sendMessageAck(node);
+                    }`,
   },
   {
     name: "keep processing offline messages after one fails",
